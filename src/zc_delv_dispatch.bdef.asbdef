@@ -1,0 +1,12 @@
+projection;
+strict ( 2 );
+
+define behavior for zc_delv_dispatch //alias <alias_name>
+{
+  use create;
+  use update;
+  use delete;
+
+//  use action deliveryOnCreate1;
+//  use action pgiOnCreate1;
+}

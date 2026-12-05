@@ -1,0 +1,74 @@
+managed implementation in class zbp_i_dispatch_sales unique;
+strict ( 2 );
+
+define behavior for ZI_DISPATCH_SALES //alias <alias_name>
+persistent table zdispatch_sales
+lock master
+authorization master ( instance )
+//etag master <field_name>
+{
+  create ( authorization : global );
+  update;
+  delete;
+  field ( readonly : update ) SalesOrder, SalesOrderItem;
+  association _Item { create; }
+
+  field ( numbering : managed, readonly ) ID;
+
+   determination Createdelivery on modify { create; }
+   determination Createpgi on modify { create; }
+
+   mapping for zdispatch_sales corresponding
+  {
+    Id             = id;
+    SalesOrder     = sales_order;
+    SalesOrderItem = sales_order_item;
+    Product        = product;
+    Delivery       = delivery;
+    DeliveryItem   = delv_item;
+    Msg            = msg;
+    action         = action;
+    CreatedBy      = created_by;
+    CreatedAt      = created_at;
+    LastChangedBy  = last_changed_by;
+    LastChangedAt  = last_changed_at;
+  }
+
+}
+
+define behavior for ZI_DIS_SALE_ITM //alias <alias_name>
+persistent table zdis_sale_itm
+lock dependent by _Header
+authorization dependent by _Header
+//etag master <field_name>
+{
+  update;
+  delete;
+  field ( readonly : update )  SalesOrder, SalesOrderItem,ID;
+  association _Header;
+
+  field ( numbering : managed, readonly ) id1;
+
+  mapping for zdis_sale_itm corresponding
+  {
+    Id1            = id1;
+    SalesOrder     = sales_order;
+    SalesOrderItem = sales_order_item;
+    Id             = id;
+    Product        = product;
+    Color          = color;
+    Zsize          = zsize;
+    Plant          = plant;
+    OrderQty       = order_qty;
+    AvailableQty   = available_qty;
+    PendingQty     = pending_qty;
+    DisQty         = dis_qty;
+    Customer       = customer;
+    CustomerName   = customer_name;
+    SalesOrg       = sales_org;
+    zwbqty         = zwbqty;
+    zwobqty        = zwobqty;
+    zqty           = zqty;
+  }
+
+}

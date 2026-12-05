@@ -1,0 +1,11 @@
+@EndUserText.label: 'Screen 1 Dispatch'
+define service ZSD_DISPATCH_S {
+  expose ZCE_DISPATCH_SALES;
+  expose ZCE_DISPATCH_BATCH;
+  expose ZC_DISPATCH_SALES;
+  expose ZC_DIS_SALE_ITM;
+  expose zc_sbatch;
+  expose ZC_PLANT_N;
+  expose ZC_DELIVERY;
+  expose ZI_SalesOrderHeader as SalesHeader;
+}

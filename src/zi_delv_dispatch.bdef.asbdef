@@ -1,0 +1,36 @@
+managed implementation in class zbp_i_delv_dispatch unique;
+strict ( 2 );
+
+define behavior for zi_delv_dispatch //alias <alias_name>
+persistent table zdispatch_delv
+lock master
+authorization master ( instance )
+//etag master <field_name>
+{
+  create ( authorization : global );
+  update;
+  delete;
+  field ( numbering : managed, readonly ) Uuid;
+  field ( readonly : update ) Salesorder, Salesorderitem, Material, Sstring;
+
+  determination deliveryOnCreate on modify { create; }
+
+  mapping for zdispatch_delv
+    {
+      Uuid           = uuid;
+      Salesorder     = salesorder;
+      Salesorderitem = salesorderitem;
+      Material       = material;
+      Sstring        = sstring;
+      Selqty         = selqty;
+      Qty            = qty;
+      Box            = box;
+      Doc            = doc;
+      Delv           = delv;
+      Mess           = delv_mess;
+      pack_no        = pack_no;
+      pack_mess      = pack_mess;
+      action         = action;
+      sloc           = sloc;
+    }
+}

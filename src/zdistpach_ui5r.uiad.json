@@ -1,0 +1,35 @@
+{
+  "formatVersion": "2",
+  "header": {
+    "description": "An SAP Fiori application.",
+    "originalLanguage": "en",
+    "abapLanguageVersion": "cloudDevelopment"
+  },
+  "generalInformation": {
+    "appType": "ui5",
+    "catalogId": "SAP_TC_UI5_REPO_UIAD",
+    "targetMappingTitle": "Dispatch"
+  },
+  "ui5AppDetails": {
+    "appId": "com.zeel.dispatch.dispatch"
+  },
+  "navigation": {
+    "targetMappingId": "UI5R_AA1FEDAE80D78E3F84DE5720E41AE4E054EA95E7_TM",
+    "semanticObject": "zdispatch",
+    "action": "display",
+    "desktop": true,
+    "tablet": true,
+    "phone": true
+  },
+  "tiles": [
+    {
+      "id": "UI5R_AA1FEDAE80D78E3F84DE5720E41AE4E054EA95E7_AL",
+      "tileType": "static",
+      "isDefault": true,
+      "standard": {
+        "title": "Dispatch",
+        "icon": "sap-icon://inventory"
+      }
+    }
+  ]
+}

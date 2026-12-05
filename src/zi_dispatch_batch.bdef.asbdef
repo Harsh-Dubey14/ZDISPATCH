@@ -1,0 +1,27 @@
+managed implementation in class zbp_i_dispatch_batch unique;
+strict ( 2 );
+
+define behavior for ZI_dispatch_batch //alias <alias_name>
+persistent table zdispatch_batch
+lock master
+authorization master ( instance )
+//etag master <field_name>
+{
+  create ( authorization : global );
+  update;
+  delete;
+//  field ( readonly:update ) Salesorder, Salesorderitem, Material, Sstring;
+
+  mapping for zdispatch_batch
+  {
+    Salesorder     = salesorder;
+    Salesorderitem = salesorderitem;
+    Material       = material;
+    Sstring        = sstring;
+    SelQty         = selqty;
+    Qty            = qty;
+    Box            = box;
+    Doc            = doc;
+  }
+
+}

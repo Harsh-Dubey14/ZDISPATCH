@@ -1,0 +1,90 @@
+@Metadata.layer: #CUSTOMER
+@UI: {
+  headerInfo: {
+    typeName: 'Delivery Dispatch',
+    typeNamePlural: 'Delivery Dispatches',
+    title: { type: #STANDARD, value: 'Salesorder' }
+  }
+}
+annotate view zc_delv_dispatch with
+{
+  @UI.facet: [
+    {
+      id: 'idIdentification',
+      type: #IDENTIFICATION_REFERENCE,
+      label: 'Delivery Dispatch',
+      position: 10
+    }
+  ]
+
+  @UI: {
+    lineItem: [
+      { position: 10, importance: #HIGH },
+      { type: #FOR_ACTION, dataAction: 'deliveryOnCreate1', label: 'Create Delivery' },
+      { type: #FOR_ACTION, dataAction: 'pgiOnCreate1', label: 'Post Goods Issue' }
+    ],
+    identification: [
+      { position: 10 },
+      { type: #FOR_ACTION, dataAction: 'deliveryOnCreate1', label: 'Create Delivery' },
+      { type: #FOR_ACTION, dataAction: 'pgiOnCreate1', label: 'Post Goods Issue' }
+    ],
+    selectionField: [{ position: 10 }]
+  }
+  Salesorder;
+
+  @UI: {
+    lineItem: [{ position: 20, importance: #HIGH }],
+    identification: [{ position: 20 }],
+    selectionField: [{ position: 20 }]
+  }
+  Salesorderitem;
+
+  @UI: {
+    lineItem: [{ position: 30, importance: #HIGH }],
+    identification: [{ position: 30 }],
+    selectionField: [{ position: 30 }]
+  }
+  Material;
+
+  @UI: {
+    lineItem: [{ position: 40, importance: #HIGH }],
+    identification: [{ position: 40 }]
+  }
+  Sstring;
+
+  @UI: {
+    lineItem: [{ position: 50, importance: #MEDIUM }],
+    identification: [{ position: 50 }]
+  }
+  Selqty;
+
+  @UI: {
+    lineItem: [{ position: 60, importance: #MEDIUM }],
+    identification: [{ position: 60 }]
+  }
+  Qty;
+
+  @UI: {
+    lineItem: [{ position: 70, importance: #MEDIUM }],
+    identification: [{ position: 70 }]
+  }
+  Box;
+
+  @UI: {
+    lineItem: [{ position: 80, importance: #MEDIUM }],
+    identification: [{ position: 80 }]
+  }
+  Doc;
+
+  @UI: {
+    lineItem: [{ position: 90, importance: #MEDIUM }],
+    identification: [{ position: 90 }]
+  }
+  Delv;
+
+  @UI: {
+    lineItem: [{ position: 100, importance: #LOW }],
+    identification: [{ position: 100 }]
+  }
+  mess;
+}

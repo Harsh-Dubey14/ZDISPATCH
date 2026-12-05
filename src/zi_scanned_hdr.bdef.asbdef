@@ -1,0 +1,78 @@
+managed implementation in class zbp_i_scanned_hdr unique;
+strict ( 2 );
+
+define behavior for ZI_SCANNED_HDR //alias <alias_name>
+persistent table zscanned_hdr
+lock master
+authorization master ( instance )
+//etag master <field_name>
+{
+  create ( authorization : global );
+  update;
+  delete;
+
+//  field ( readonly : update ) SalesOrder, SalesOrderItem, Product;
+  field ( readonly ) Status,
+  Msg, CreatedAt, CreatedBy, LastChangedAt, LastChangedBy;
+
+  field ( numbering : managed, readonly ) ScanID1;
+  determination PostDocument on save
+  {
+    create;
+  }
+
+//  validation validateqty on save
+//  {
+//    create;
+//  }
+
+  association _Items { create; }
+  mapping for zscanned_hdr
+    {
+      ScanID1        = scanid1;
+      SalesOrder     = sales_order;
+      SalesOrderItem = sales_order_item;
+      Product        = product;
+      Status         = status;
+      delivery       = delivery;
+      Msg            = msg;
+      zpgi           = zpgi;
+      msg1           = msg1;
+      CreatedBy      = created_by;
+      CreatedAt      = created_at;
+      LastChangedBy  = last_changed_by;
+      LastChangedAt  = last_changed_at;
+    }
+}
+
+define behavior for ZI_ScannedItems //alias <alias_name>
+persistent table zscanned_items
+lock dependent by _Header
+authorization dependent by _Header
+//etag master <field_name>
+{
+  update;
+  delete;
+  field ( readonly : update ) ScanID1, SalesOrder, SalesOrderItem, Product;
+  field ( numbering : managed, readonly ) ScanID;
+
+  association _Header;
+  mapping for zscanned_items
+    {
+      ScanID1         = scanid1;
+      ScanID          = scanid;
+      SalesOrder      = sales_order;
+      SalesOrderItem  = sales_order_item;
+      Product         = product;
+      color           = color;
+      zsize           = zsize;
+      batch           = batch;
+      delivery        = delivery;
+      DeliveryItem    = deliveryitem;
+//      BoxID           = box_id;
+//      SortString      = sort_string;
+      Plant           = plant;
+      StorageLocation = storage_location;
+      Quantity        = quantity;
+    }
+}
