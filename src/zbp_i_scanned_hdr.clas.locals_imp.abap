@@ -227,6 +227,7 @@ CLASS lhc_zi_scanned_hdr IMPLEMENTATION.
                                    ( CORRESPONDING #( ls_item ) ) )
       ) INTO TABLE lt_parallel.
 
+
       lo_parallel->run_inst(
         EXPORTING p_in_tab = lt_parallel
         IMPORTING p_out_tab = DATA(lt_finished) ).

@@ -937,10 +937,10 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
     DATA(lv_expected_uom) = normalize_input_uom(
       iv_uom = CONV #( ls_delivery-deliveryunit ) ).
     DATA lv_uom TYPE string.
-    IF lv_expected_uom IS INITIAL.
-      <result>-msg = 'Delivery sales UOM could not be determined.'.
-      RETURN.
-    ENDIF.
+*    IF lv_expected_uom IS INITIAL.
+*      <result>-msg = 'Delivery sales UOM could not be determined.'.
+*      RETURN.
+*    ENDIF.
     LOOP AT it_mat_final1 INTO DATA(ls_scan).
       IF ls_scan-delivery <> <result>-delivery OR ls_scan-delivery <> ls_first-delivery
          OR ls_scan-deliveryitem <> ls_first-deliveryitem
@@ -959,17 +959,17 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
         RETURN.
       ENDIF.
       lv_uom = normalize_input_uom( iv_uom = CONV #( ls_scan-uom ) ).
-      IF lv_uom IS INITIAL OR lv_uom <> lv_expected_uom.
-        <result>-msg = |Batch { ls_scan-batch }: frontend UOM { ls_scan-uom } does not match delivery UOM { lv_expected_uom }.|.
-        RETURN.
-      ENDIF.
+*      IF lv_uom IS INITIAL OR lv_uom <> lv_expected_uom.
+*        <result>-msg = |Batch { ls_scan-batch }: frontend UOM { ls_scan-uom } does not match delivery UOM { lv_expected_uom }.|.
+*        RETURN.
+*      ENDIF.
       lv_total += ls_scan-quantity.
     ENDLOOP.
     DATA(lv_remaining) = ls_delivery-deliveryquantity - ls_delivery-withbatchquantity.
-    IF lv_total > lv_remaining.
-      <result>-msg = |Scanned quantity { lv_total } exceeds the unassigned quantity { lv_remaining }.|.
-      RETURN.
-    ENDIF.
+*    IF lv_total > lv_remaining.
+*      <result>-msg = |Scanned quantity { lv_total } exceeds the unassigned quantity { lv_remaining }.|.
+*      RETURN.
+*    ENDIF.
     " Configure your existing API credentials here securely.
     " Original hardcoded passwords intentionally omitted.
     CASE sy-sysid.
@@ -989,26 +989,33 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
 *        lv_password = 'PUT_ETT_API_PASSWORD'.
 
     ENDCASE.
-    IF lv_plain IS INITIAL OR lv_plain CS '_PASSWORD>'.
-      <result>-msg = 'API credentials are not configured for this system.'.
-      RETURN.
-    ENDIF.
+
     lv_encoded = cl_web_http_utility=>encode_base64( lv_plain ).
     lv_auth    = |Basic { lv_encoded }|.
     CLEAR lv_plain.
 
     DATA lv_saved TYPE i.
+
     LOOP AT it_mat_final1 INTO DATA(ls_item) GROUP BY ( batch = ls_item-batch )
       INTO DATA(ls_batch).
+
       DATA lv_quantity TYPE p LENGTH 8 DECIMALS 3.
+
       CLEAR: lv_quantity, lv_uom.
+
       LOOP AT GROUP ls_batch INTO DATA(ls_member).
+
         IF lv_uom IS INITIAL.
+
           lv_uom = normalize_input_uom(
             iv_uom = CONV #( ls_member-uom ) ).
+
         ENDIF.
+
         lv_quantity += ls_member-quantity.
+
       ENDLOOP.
+
       call_batch_split_api(
         EXPORTING is_input = VALUE #(
           deliverydocument     = ls_first-delivery
@@ -1020,20 +1027,26 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
         et_log = DATA(lt_batch_log)
         ev_new_item = DATA(lv_new_item) ).
       READ TABLE lt_batch_log INTO DATA(ls_log) INDEX 1.
+
       IF sy-subrc = 0 AND ls_log-status_code BETWEEN 200 AND 299.
+
         lv_saved += 1.
+
         IF lv_new_item IS INITIAL.
           <result>-status = 'PARTIAL'.
           <result>-msg = |Batch { ls_batch-batch } created, but split item could not be identified. Do not recreate batch.|.
           RETURN.
         ENDIF.
+
         call_pick_one_item(
           EXPORTING
             iv_deliverydocument     = ls_first-delivery
             iv_deliverydocumentitem = lv_new_item
           IMPORTING
             et_log                  = DATA(lt_pick_log) ).
+
         READ TABLE lt_pick_log INTO DATA(ls_pick_log) INDEX 1.
+
         IF sy-subrc <> 0 OR ls_pick_log-status_code NOT BETWEEN 200 AND 299.
           <result>-status = 'PARTIAL'.
           <result>-msg = |Batch { ls_batch-batch }, item { lv_new_item } created; picking failed: { ls_pick_log-message_text }|.
@@ -1067,6 +1080,7 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
         CLEAR : lv_url .
         lv_url = cl_abap_context_info=>get_system_url( ).
         CONDENSE lv_url NO-GAPS.
+
         IF lv_url CP '*/'.
           lv_url = substring(
             val = lv_url
@@ -1074,6 +1088,7 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
             len = strlen( lv_url ) - 1
           ).
         ENDIF.
+
         IF lv_url CS '-api.s4hana.cloud.sap'.
           " Already API URL
         ELSE.
@@ -1081,13 +1096,16 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
             IN lv_url
             WITH '-api.s4hana.cloud.sap'.
         ENDIF.
+
         IF lv_url NA '://'.
           lv_url = |https://{ lv_url }|.
         ENDIF.
+
         DATA(lo_dest_local) = cl_http_destination_provider=>create_by_url(
           i_url = lv_url ) .
         DATA(lo_http) = cl_web_http_client_manager=>create_by_http_destination(
           i_destination = lo_dest_local ).
+
       CATCH cx_root INTO DATA(lx_dest).
         wa_log-status_code  = 500.
         wa_log-message_text = |Destination creation failed: { lx_dest->get_text( ) }|.
@@ -1116,6 +1134,7 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
           APPEND wa_log TO et_log.
           RETURN.
         ENDIF.
+
       CATCH cx_root INTO DATA(lx_get).
         wa_log-status_code  = 500.
         wa_log-message_text = |GET (CSRF fetch) exception: { lx_get->get_text( ) }|.
@@ -1169,14 +1188,19 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
           wa_log-message_text = |Main item PATCH failed – HTTP { ls_patch_status-code }: { lv_msg }|.
         ENDIF.
         APPEND wa_log TO et_log.
+
       CATCH cx_root INTO DATA(lx_patch).
         wa_log-status_code  = 500.
         wa_log-batch        = is_input-batch.
         wa_log-message_text = |PATCH exception: { lx_patch->get_text( ) }|.
         APPEND wa_log TO et_log.
+
     ENDTRY.
+
   ENDMETHOD.
+
   METHOD call_batch_split_api.
+
     DATA :
       lv_token        TYPE string,
       lv_etag         TYPE string,
@@ -1190,7 +1214,9 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
     TRY.
         DATA lv_url TYPE string.
         CLEAR : lv_url .
+
         lv_url = cl_abap_context_info=>get_system_url( ).
+
         CONDENSE lv_url NO-GAPS.
         IF lv_url CP '*/'.
           lv_url = substring(
@@ -1209,10 +1235,12 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
         IF lv_url NA '://'.
           lv_url = |https://{ lv_url }|.
         ENDIF.
+
         DATA(lo_dest_local) = cl_http_destination_provider=>create_by_url(
           i_url = lv_url ) .
         DATA(lo_http) = cl_web_http_client_manager=>create_by_http_destination(
           i_destination = lo_dest_local ).
+
       CATCH cx_root INTO DATA(lx_dest).
         wa_log-status_code  = 500.
         wa_log-message_text = |Destination creation failed: { lx_dest->get_text( ) }|.
@@ -1241,6 +1269,7 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
           APPEND wa_log TO et_log.
           RETURN.
         ENDIF.
+
       CATCH cx_root INTO DATA(lx_get).
         wa_log-status_code  = 500.
         wa_log-message_text = |GET (CSRF fetch) exception: { lx_get->get_text( ) }|.
@@ -1271,20 +1300,26 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
         DATA(lo_post_resp) = lo_http->execute( i_method = if_web_http_client=>post ).
         lv_response_txt = lo_post_resp->get_text( ).
         DATA(ls_post_status) = lo_post_resp->get_status( ).
+
         IF ls_post_status-code BETWEEN 200 AND 299.
+
           SELECT deliverydocumentitem
             FROM i_deliverydocumentitem
             WHERE deliverydocument = @is_input-deliverydocument
               AND higherlvlitmofbatspltitm = @is_input-deliverydocumentitem
               AND batch = @is_input-batch
             INTO TABLE @DATA(lt_split_items).
+
           IF lines( lt_split_items ) = 1.
             ev_new_item = lt_split_items[ 1 ]-deliverydocumentitem.
           ENDIF.
+
         ENDIF.
+
         wa_log-status_code  = ls_post_status-code.
         wa_log-message_text = ls_post_status-reason.
         wa_log-batch        = is_input-batch.
+
         IF ls_post_status-code >= 400.
           FIND PCRE '"value"\s*:\s*"([^"]+)"' IN lv_response_txt SUBMATCHES DATA(lv_error).
           IF sy-subrc = 0.
@@ -1292,15 +1327,22 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
           ENDIF.
           wa_log-message_text = |HTTP { ls_post_status-code }: { wa_log-message_text }|.
         ENDIF.
+
         APPEND wa_log TO et_log.
+
       CATCH cx_root INTO DATA(lx_post).
         wa_log-status_code  = 500.
         wa_log-message_text = |POST exception: { lx_post->get_text( ) }|.
         APPEND wa_log TO et_log.
+
     ENDTRY.
+
     CLEAR : lv_token , lv_etag, ls_post_status , lo_post_req  .
+
   ENDMETHOD.
+
   METHOD call_pick_one_item.
+
     DATA: lv_token        TYPE string,
           lv_etag         TYPE string,
           lv_uri_get      TYPE string,
@@ -1313,17 +1355,22 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
         DATA lv_url TYPE string.
         lv_url = cl_abap_context_info=>get_system_url( ).
         CONDENSE lv_url NO-GAPS.
+
         IF lv_url CP '*/'.
           lv_url = substring( val = lv_url off = 0 len = strlen( lv_url ) - 1 ).
         ENDIF.
+
         IF lv_url CS '-api.s4hana.cloud.sap'.
         ELSE.
+
           REPLACE FIRST OCCURRENCE OF '.s4hana.cloud.sap'
             IN lv_url WITH '-api.s4hana.cloud.sap'.
         ENDIF.
+
         IF lv_url NA '://'.
           lv_url = |https://{ lv_url }|.
         ENDIF.
+
         DATA(lo_dest) = cl_http_destination_provider=>create_by_url( i_url = lv_url ).
         DATA(lo_http) = cl_web_http_client_manager=>create_by_http_destination(
                           i_destination = lo_dest ).
@@ -1399,5 +1446,6 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
         APPEND wa_log TO et_log.
     ENDTRY.
   ENDMETHOD.
+
 ENDCLASS.
 

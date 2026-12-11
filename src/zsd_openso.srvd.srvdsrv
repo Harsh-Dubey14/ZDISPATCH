@@ -3,15 +3,15 @@ define service ZSD_OPENSO {
   expose zce_open_sales_ord;
   expose zce_box_stock;
   expose Zc_dispatch_batch;
-  expose ZCE_OPEN_SO_CUSTOMER_F4 as CustomerF4;
-  expose ZI_OPEN_SO_CUSTOMER_F4  as SalesOrderF4;
-  expose ZCE_OPEN_SO_ITEM_F4     as SalesOrderItemF4;
-  expose zc_customer_f4          as custf4;
-  expose zc_sales_f4             as salesf4;
-  expose zc_delv_dispatch        as delivery;
-  expose ZC_STORAGE_LOC          as Sloc;
-  expose ZI_ScannedItems         as scanneditems;
-  expose ZI_SCANNED_HDR          as scannedhdr;
+  expose ZCE_OPEN_SO_CUSTOMER_F4    as CustomerF4;
+  expose ZI_OPEN_SO_CUSTOMER_F4     as SalesOrderF4;
+  expose ZCE_OPEN_SO_ITEM_F4        as SalesOrderItemF4;
+  expose zc_customer_f4             as custf4;
+  expose zc_sales_f4                as salesf4;
+  expose zc_delv_dispatch           as delivery;
+  expose ZC_STORAGE_LOC             as Sloc;
+  expose ZI_ScannedItems            as scanneditems;
+  expose ZI_SCANNED_HDR             as scannedhdr;
   expose ZCE_DISPATCH_SALES;
   expose ZCE_DISPATCH_BATCH;
   expose ZC_DISPATCH_SALES;
@@ -19,6 +19,7 @@ define service ZSD_OPENSO {
   expose zc_sbatch;
   expose ZC_PLANT_N;
   expose ZC_DELIVERY;
-  expose ZI_SalesOrderHeader     as SalesHeader;
-  expose ZCE_DISPATCH_BATCH_SCAN as batch_scan;
+  expose ZI_SalesOrderHeader        as SalesHeader;
+  expose ZCE_DISPATCH_BATCH_SCAN    as batch_scan;
+  expose ZI_Assigned_Delivery_Batch as AssignedDeliveryBatches;
 }

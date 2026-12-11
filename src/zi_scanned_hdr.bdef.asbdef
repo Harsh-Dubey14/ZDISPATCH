@@ -74,5 +74,6 @@ authorization dependent by _Header
       Plant           = plant;
       StorageLocation = storage_location;
       Quantity        = quantity;
+        Uom             = uom;
     }
 }
