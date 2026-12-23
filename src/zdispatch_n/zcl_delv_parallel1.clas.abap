@@ -93,6 +93,20 @@ CLASS zcl_delv_parallel1 DEFINITION
 
   PROTECTED SECTION.
   PRIVATE SECTION.
+    TYPES: BEGIN OF ty_delivery_item,
+             outbounddelivery       TYPE i_deliverydocumentitem-deliverydocument,
+             outbounddeliveryitem   TYPE i_deliverydocumentitem-deliverydocumentitem,
+             referencesddocument    TYPE i_deliverydocumentitem-referencesddocument,
+             referencesddocumentitem TYPE i_deliverydocumentitem-referencesddocumentitem,
+           END OF ty_delivery_item.
+    TYPES tt_delivery_items TYPE SORTED TABLE OF ty_delivery_item
+      WITH NON-UNIQUE KEY referencesddocument referencesddocumentitem.
+
+    METHODS find_delivery_item
+      IMPORTING
+        it_delivery_items TYPE tt_delivery_items
+        is_request        TYPE ty_dispatch_sales
+      RETURNING VALUE(rs_item) TYPE ty_delivery_item.
 ENDCLASS.
 
 
@@ -109,126 +123,142 @@ CLASS ZCL_DELV_PARALLEL1 IMPLEMENTATION.
 
    METHOD if_abap_parallel~do.
 
-    READ TABLE it_mat_final INTO DATA(wa_final) INDEX 1.
+    DATA lt_requests TYPE it_hdr.
+    LOOP AT it_mat_final ASSIGNING FIELD-SYMBOL(<request>).
+      CLEAR <request>-msg.
+      IF NOT line_exists( it_mat_final1[ id = <request>-id
+                                          salesorder = <request>-salesorder
+                                          salesorderitem = <request>-salesorderitem ] ).
+        <request>-msg = 'Delivery creation failed: quantity is missing for this sales order item.'.
+      ELSEIF line_exists( lt_requests[ salesorder = <request>-salesorder
+                                        salesorderitem = <request>-salesorderitem ] ).
+        <request>-msg = 'Delivery creation failed: duplicate sales order item in the request.'.
+      ELSE.
+        APPEND <request> TO lt_requests.
+      ENDIF.
+    ENDLOOP.
 
-    SELECT *
-   FROM i_salesdocumentitem
-   WITH PRIVILEGED ACCESS
-   FOR ALL ENTRIES IN @it_mat_final
-   WHERE salesdocument = @it_mat_final-salesorder  "wa_final-salesorder
-    AND  salesdocumentitem  = @it_mat_final-salesorderitem  "wa_final-salesorderitem
-   INTO TABLE @DATA(it_soitem).
-    IF it_soitem[] IS NOT INITIAL.
-
-      READ TABLE it_soitem INTO DATA(wa_soitem) WITH KEY salesdocument = wa_final-salesorder .
+    IF lt_requests IS INITIAL.
+      RETURN.
     ENDIF.
 
-    SELECT * FROM i_salesorderschedulelinetp
-     FOR ALL ENTRIES IN @it_soitem
-     WHERE salesorder = @it_soitem-salesdocument
-     AND   salesorderitem = @it_soitem-salesdocumentitem
-     AND   confirmeddeliverydate IS NOT INITIAL
-     INTO TABLE @DATA(it_schedule).
+    SELECT salesdocument, salesdocumentitem, shippingpoint
+      FROM i_salesdocumentitem
+      WITH PRIVILEGED ACCESS
+      FOR ALL ENTRIES IN @lt_requests
+      WHERE salesdocument = @lt_requests-salesorder
+        AND salesdocumentitem = @lt_requests-salesorderitem
+      INTO TABLE @DATA(lt_sales_items).
 
-    READ TABLE it_schedule INTO DATA(wa_schedule) INDEX 1.
+    IF lt_sales_items IS INITIAL.
+      LOOP AT it_mat_final ASSIGNING <request> WHERE msg IS INITIAL.
+        <request>-msg = 'Delivery creation failed: sales order items were not found.'.
+      ENDLOOP.
+      RETURN.
+    ENDIF.
+
+    DATA(ls_first_request) = lt_requests[ 1 ].
+    DATA ls_sales_item LIKE LINE OF lt_sales_items.
+    ls_sales_item = VALUE #( lt_sales_items[ salesdocument = ls_first_request-salesorder
+                                             salesdocumentitem = ls_first_request-salesorderitem ]
+                             OPTIONAL ).
+
+    SELECT confirmeddeliverydate
+      FROM i_salesorderschedulelinetp
+      FOR ALL ENTRIES IN @lt_sales_items
+      WHERE salesorder = @lt_sales_items-salesdocument
+        AND salesorderitem = @lt_sales_items-salesdocumentitem
+        AND confirmeddeliverydate IS NOT INITIAL
+      INTO TABLE @DATA(lt_schedule).
+
+    DATA ls_schedule LIKE LINE OF lt_schedule.
+    ls_schedule = VALUE #( lt_schedule[ 1 ] OPTIONAL ).
 
     MODIFY ENTITIES OF i_outbounddeliverytp
-        FORWARDING PRIVILEGED
-        ENTITY outbounddelivery
-        EXECUTE createdlvfromsalesdocument
-         FROM VALUE #(
-         ( %cid = 'DLV001'
-         %param = VALUE #(
-         %control = VALUE #(
-         shippingpoint = if_abap_behv=>mk-on
-         deliveryselectiondate = if_abap_behv=>mk-on
-         deliverydocumenttype = if_abap_behv=>mk-on )
-         shippingpoint = wa_soitem-shippingpoint "wa_so-Plant
-         deliveryselectiondate = wa_schedule-confirmeddeliverydate "cl_abap_context_info=>get_system_date( ) "wa_schedule-confirmeddeliverydate
-         deliverydocumenttype = 'LF'
-         _referencesddocumentitem = VALUE #(
-*            FOR ls_item IN it_sodata
-         FOR ls_soitem IN it_mat_final
-         ( %control = VALUE #(
-         referencesddocument = if_abap_behv=>mk-on
-         referencesddocumentitem = if_abap_behv=>mk-on )
-         referencesddocument = ls_soitem-salesorder
-         referencesddocumentitem = ls_soitem-salesorderitem
-          ) ) ) ) )
-            MAPPED   DATA(ls_mapped)
-        REPORTED DATA(ls_reported)
-        FAILED   DATA(ls_failed).
+      FORWARDING PRIVILEGED
+      ENTITY outbounddelivery
+      EXECUTE createdlvfromsalesdocument
+      FROM VALUE #(
+        ( %cid = 'DLV001'
+          %param = VALUE #(
+            %control = VALUE #(
+              shippingpoint = if_abap_behv=>mk-on
+              deliveryselectiondate = if_abap_behv=>mk-on
+              deliverydocumenttype = if_abap_behv=>mk-on )
+            shippingpoint = ls_sales_item-shippingpoint
+            deliveryselectiondate = ls_schedule-confirmeddeliverydate
+            deliverydocumenttype = 'LF'
+            _referencesddocumentitem = VALUE #(
+              FOR ls_request IN lt_requests
+              ( %control = VALUE #(
+                  referencesddocument = if_abap_behv=>mk-on
+                  referencesddocumentitem = if_abap_behv=>mk-on )
+                referencesddocument = ls_request-salesorder
+                referencesddocumentitem = ls_request-salesorderitem ) ) ) ) )
+      MAPPED DATA(ls_mapped)
+      REPORTED DATA(ls_reported)
+      FAILED DATA(ls_failed).
 
-*          IF ls_reported IS NOT INITIAL.
-*      "Delivery creation failed during commit
-*      RETURN.
-*    ELSE.
-
+    DATA lv_creation_message TYPE string.
     IF ls_failed IS NOT INITIAL.
-      LOOP AT ls_reported-outbounddelivery ASSIGNING FIELD-SYMBOL(<fs_msg_reported>).
-        DATA(lv_reported) = <fs_msg_reported>-%msg->if_message~get_longtext( ).
-*          IF <fs_commit_reported>-outbounddelivery IS NOT INITIAL.
-**              lv_item_counter = 20.
-*            lv_delv =   <fs_commit_reported>-outbounddelivery .
-*
-*
-*          ENDIF.
+      LOOP AT ls_reported-outbounddelivery INTO DATA(ls_create_report)
+           WHERE %msg IS NOT INITIAL.
+        lv_creation_message = ls_create_report-%msg->if_message~get_text( ).
+        EXIT.
       ENDLOOP.
-      LOOP AT it_mat_final ASSIGNING FIELD-SYMBOL(<fs_final1>).
-        <fs_final1>-msg = lv_reported.
+      LOOP AT it_mat_final ASSIGNING <request> WHERE msg IS INITIAL.
+        <request>-msg = |Delivery creation failed: { lv_creation_message }|.
       ENDLOOP.
-      return.
+      RETURN.
     ENDIF.
-
 
     COMMIT ENTITIES BEGIN
- RESPONSE OF i_outbounddeliverytp
- FAILED   DATA(lt_commit_failed)
- REPORTED DATA(lt_commit_reported).
-
-
-    IF lt_commit_failed IS NOT INITIAL.
-      "Delivery creation failed during commit
-      RETURN.
-    ELSE.
-
-      IF lt_commit_reported IS NOT INITIAL.
-        LOOP AT lt_commit_reported-outbounddelivery ASSIGNING FIELD-SYMBOL(<fs_commit_reported>).
-          DATA(lv_text) = <fs_commit_reported>-%msg->if_message~get_text( ).
-          IF <fs_commit_reported>-outbounddelivery IS NOT INITIAL.
-*              lv_item_counter = 20.
-            lv_delv =   <fs_commit_reported>-outbounddelivery .
-
-
-          ENDIF.
-        ENDLOOP.
-        LOOP AT it_mat_final ASSIGNING FIELD-SYMBOL(<fs_final>).
-          <fs_final>-delivery = lv_delv.
-          <fs_final>-msg = lv_text.
-        ENDLOOP.
-      ENDIF.
-    ENDIF.
+      RESPONSE OF i_outbounddeliverytp
+      FAILED DATA(ls_commit_failed)
+      REPORTED DATA(ls_commit_reported).
     COMMIT ENTITIES END.
 
-    SELECT outbounddelivery,
-           outbounddeliveryitem,
+    IF ls_commit_failed IS NOT INITIAL.
+      LOOP AT ls_commit_reported-outbounddelivery INTO DATA(ls_save_report)
+           WHERE %msg IS NOT INITIAL.
+        lv_creation_message = ls_save_report-%msg->if_message~get_text( ).
+        EXIT.
+      ENDLOOP.
+      LOOP AT it_mat_final ASSIGNING <request> WHERE msg IS INITIAL.
+        <request>-msg = |Delivery save failed: { lv_creation_message }|.
+      ENDLOOP.
+      RETURN.
+    ENDIF.
+
+    " SAP can split one request into multiple outbound deliveries.
+    DATA lr_deliveries TYPE RANGE OF i_deliverydocumentitem-deliverydocument.
+    LOOP AT ls_mapped-outbounddelivery INTO DATA(ls_created)
+         WHERE outbounddelivery IS NOT INITIAL.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = ls_created-outbounddelivery )
+        TO lr_deliveries.
+    ENDLOOP.
+    LOOP AT ls_commit_reported-outbounddelivery INTO DATA(ls_saved)
+         WHERE outbounddelivery IS NOT INITIAL.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = ls_saved-outbounddelivery )
+        TO lr_deliveries.
+    ENDLOOP.
+
+    IF lr_deliveries IS INITIAL.
+      LOOP AT it_mat_final ASSIGNING <request> WHERE msg IS INITIAL.
+        <request>-msg = 'SAP returned no created delivery number. Verify the sales order in SAP.'.
+      ENDLOOP.
+      RETURN.
+    ENDIF.
+
+    DATA lt_delivery_items TYPE tt_delivery_items.
+    SELECT deliverydocument AS outbounddelivery,
+           deliverydocumentitem AS outbounddeliveryitem,
            referencesddocument,
            referencesddocumentitem
-      FROM i_outbounddeliveryitem
-      WHERE outbounddelivery = @lv_delv
-      INTO TABLE @DATA(lt_delv_items).
-
-    IF lt_delv_items IS INITIAL.
-      RETURN.
-    ELSE.
-      LOOP AT it_mat_final ASSIGNING <fs_final> .
-        READ TABLE lt_delv_items INTO DATA(ls_delv_item2) WITH KEY referencesddocument = <fs_final>-salesorder referencesddocumentitem = <fs_final>-salesorderitem .
-        IF sy-subrc IS INITIAL.
-          <fs_final>-deliveryitem = ls_delv_item2-outbounddeliveryitem.
-
-        ENDIF.
-      ENDLOOP.
-    ENDIF.
+      FROM i_deliverydocumentitem
+      WHERE deliverydocument IN @lr_deliveries
+        AND higherlvlitmofbatspltitm = '000000'
+      INTO TABLE @lt_delivery_items.
 
     CASE sy-sysid.
 
@@ -253,41 +283,52 @@ CLASS ZCL_DELV_PARALLEL1 IMPLEMENTATION.
     lv_encoded = cl_web_http_utility=>encode_base64( lv_plain ).
     lv_auth    = |Basic { lv_encoded }|.
 
-    READ TABLE it_schedule INTO DATA(wa_s1) INDEX 1.
+    LOOP AT it_mat_final ASSIGNING <request> WHERE msg IS INITIAL.
+      DATA(ls_delivery_item) = find_delivery_item(
+        it_delivery_items = lt_delivery_items
+        is_request = <request> ).
 
-    READ TABLE it_mat_final1 INTO DATA(wa_final1) WITH KEY salesorder = wa_final-salesorder salesorderitem = wa_final-salesorderitem.
-    IF sy-subrc = 0.
+      IF ls_delivery_item-outbounddeliveryitem IS INITIAL.
+        <request>-msg = 'No unique created delivery item matched this sales order item. Verify the sales order in SAP.'.
+        CONTINUE.
+      ENDIF.
 
-    ENDIF.
-    LOOP AT it_mat_final1 INTO DATA(wa_final3).
-*    LOOP AT lt_delv_items INTO DATA(ls_delv_item).
-      CLEAR : wa_split_input, wa_final1 .
-      READ TABLE lt_delv_items INTO DATA(ls_delv_item) WITH KEY referencesddocument = wa_final3-salesorder referencesddocumentitem = wa_final3-salesorderitem.
+      <request>-delivery = ls_delivery_item-outbounddelivery.
+      <request>-deliveryitem = ls_delivery_item-outbounddeliveryitem.
+      DATA(ls_quantity) = it_mat_final1[ id = <request>-id
+                                        salesorder = <request>-salesorder
+                                        salesorderitem = <request>-salesorderitem ].
 
-      wa_split_input-deliverydocument     = lv_delv.
-      wa_split_input-deliverydocumentitem = ls_delv_item-outbounddeliveryitem.
-      wa_split_input-sloc                 = 'FG01' ."wa_hdr-sloc.
-      wa_split_input-actualdeliveryqty    =  wa_final3-zqty. "wa_s1-confdorderqtybymatlavailcheck.
       update_main_item_sloc_qty(
         EXPORTING
-          is_input = wa_split_input
+          is_input = VALUE #(
+            deliverydocument = <request>-delivery
+            deliverydocumentitem = <request>-deliveryitem
+            sloc = 'FG01'
+            actualdeliveryqty = |{ ls_quantity-zqty NUMBER = RAW }| )
         IMPORTING
-          et_log   = DATA(lt_main_update_log)
-      ).
+          et_log = DATA(lt_main_update_log) ).
+
+      DATA(ls_main_update) = VALUE ty_api_log( lt_main_update_log[ 1 ] OPTIONAL ).
+      IF ls_main_update-status_code <> 200 AND ls_main_update-status_code <> 204.
+        <request>-msg = |Quantity update failed: { ls_main_update-message_text }|.
+      ELSE.
+        <request>-msg = ls_main_update-message_text.
+      ENDIF.
     ENDLOOP.
-    " (Optional but recommended) log it
-    LOOP AT lt_main_update_log INTO DATA(ls_main_log).
-      APPEND VALUE #(
-*          hdrid   = wa_hdr_n-headerid
-        delv    = lv_delv
-*          packno  = wa_hdr_n-packno
-        status  = ls_main_log-status_code
-        zerr_txt = ls_main_log-message_text
-      ) TO it_log.
+  ENDMETHOD.
+
+
+  METHOD find_delivery_item.
+    LOOP AT it_delivery_items INTO DATA(ls_item)
+         WHERE referencesddocument = is_request-salesorder
+           AND referencesddocumentitem = is_request-salesorderitem.
+      IF rs_item IS NOT INITIAL.
+        CLEAR rs_item.
+        RETURN.
+      ENDIF.
+      rs_item = ls_item.
     ENDLOOP.
-
-
-
   ENDMETHOD.
 
 
@@ -379,12 +420,11 @@ CLASS ZCL_DELV_PARALLEL1 IMPLEMENTATION.
     ENDTRY.
 
     " ── 4. Format quantity – remove leading/trailing spaces ─────────────────
-    lv_qty = is_input-actualdeliveryqty. "'0' .
+    lv_qty = is_input-actualdeliveryqty.
     " ── 5. Build PATCH URI – same entity, same key as GET ───────────────────
     lv_uri_patch = lv_uri_get.   " same key: DeliveryDocument + DeliveryDocumentItem
 
     " ── 6. Build JSON body with ONLY the two fields we want to change ────────
-    "       ActualDeliveredQtyInOrderUnit = 0  (zero out main item after batch split)
     "       StorageLocation               = sloc from input
     CONDENSE lv_qty NO-GAPS.
     lv_patch_body = |\{| &&

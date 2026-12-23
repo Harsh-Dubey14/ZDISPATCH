@@ -22,120 +22,61 @@ CLASS lhc_zi_dispatch_sales IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD createdelivery.
-
     READ ENTITIES OF zi_dispatch_sales IN LOCAL MODE
       ENTITY zi_dispatch_sales
       ALL FIELDS
       WITH CORRESPONDING #( keys )
-      RESULT DATA(lt_headers)
-      FAILED DATA(lt_header_failed)
-      REPORTED DATA(lt_header_reported).
+      RESULT DATA(lt_headers).
 
-    "------------------------------------------------------------
-    "Read corresponding scanned items
-    "------------------------------------------------------------
-    READ ENTITIES OF zi_dispatch_sales IN LOCAL MODE
-    ENTITY zi_dispatch_sales BY \_item   " <-- key change
-    ALL FIELDS
-    WITH CORRESPONDING #( keys )
-    RESULT DATA(lt_items)
-    FAILED DATA(lt_item_failed)
-    REPORTED DATA(lt_item_reported).
-*    READ ENTITIES OF zi_dispatch_sales IN LOCAL MODE
-*      ENTITY zi_dis_sale_itm
-*      ALL FIELDS
-*      WITH CORRESPONDING #( keys )
-*      RESULT DATA(lt_items)
-*      FAILED DATA(lt_item_failed)
-*      REPORTED DATA(lt_item_reported).
-
-
-    READ TABLE lt_headers INTO DATA(wa_headers) INDEX 1.
-    IF wa_headers-action = 'delivery'.
-*    IF wa_headers-action = 'Delivery'.
-      DATA(lo_proc) = NEW cl_abap_parallel( p_percentage = 30 ).
-      DATA lt_parallel TYPE cl_abap_parallel=>t_in_inst_tab.
-
-
-      INSERT NEW zcl_delv_parallel1(
-        lt_mat_details = CORRESPONDING #( lt_headers )
-        lt_mat_details1 = CORRESPONDING #( lt_items )
-      ) INTO TABLE lt_parallel.
-
-
-***      IF lt_parallel IS NOT INITIAL.
-***        lo_proc->run_inst( EXPORTING p_in_tab = lt_parallel
-***                                     p_debug  = abap_false
-***                           IMPORTING p_out_tab = DATA(lt_finished1) ).
-***
-***        LOOP AT lt_finished1 INTO DATA(ls_finished).
-***          DATA(lo_instance)  = CAST zcl_delv_parallel1( ls_finished-inst ).
-***          DATA(lt_generated) = lo_instance->it_mat_final. "it_po_final.
-***
-***          READ TABLE lt_generated INTO DATA(w_g) INDEX 1.
-***
-***        ENDLOOP.
-***
-***        LOOP AT lt_headers ASSIGNING FIELD-SYMBOL(<fs_hdr>).
-***          <fs_hdr>-delivery = w_g-delivery.
-***          <fs_hdr>-msg      = w_g-msg.
-***        ENDLOOP.
-***
-***        MODIFY ENTITIES OF zi_dispatch_sales IN LOCAL MODE
-***         ENTITY zi_dispatch_sales
-***         UPDATE FIELDS ( delivery msg )
-***         WITH VALUE #( ( %tky       = wa_headers-%tky
-***                         delivery   = w_g-delivery
-***                         msg        = w_g-msg ) )
-***         FAILED   DATA(lt_pgi_failed)
-***         REPORTED DATA(lt_pgi_reported).
-***      ENDIF.
-      IF lt_parallel IS NOT INITIAL.
-
-        lo_proc->run_inst(
-          EXPORTING p_in_tab  = lt_parallel
-                    p_debug   = abap_false
-          IMPORTING p_out_tab = DATA(lt_finished1) ).
-
-        " collect every result row from every instance
-        DATA lt_update TYPE TABLE FOR UPDATE zi_dispatch_sales.
-
-        LOOP AT lt_finished1 INTO DATA(ls_finished).
-          DATA(lo_instance)  = CAST zcl_delv_parallel1( ls_finished-inst ).
-          DATA(lt_generated) = lo_instance->it_mat_final.
-
-          " one instance may return one or more rows — take them all
-          LOOP AT lt_generated INTO DATA(w_g).
-
-            " match this result back to its OWN header
-            READ TABLE lt_headers INTO DATA(wa_match)
-              WITH KEY salesorder     = w_g-salesorder
-                       salesorderitem = w_g-salesorderitem
-                       .   " adjust to w_g's actual keys
-
-            IF sy-subrc = 0.
-
-              INSERT VALUE #( %tky     = wa_match-%tky
-                              delivery = w_g-delivery
-                              deliveryitem = w_g-deliveryitem
-                              msg      = w_g-msg
-                               )
-                INTO TABLE lt_update.
-            ENDIF.
-
-          ENDLOOP.
-        ENDLOOP.
-
-        " single MODIFY updating ALL records together
-        MODIFY ENTITIES OF zi_dispatch_sales IN LOCAL MODE
-          ENTITY zi_dispatch_sales
-          UPDATE FIELDS ( delivery deliveryitem msg )
-          WITH lt_update
-          FAILED   DATA(lt_upd_failed)
-          REPORTED DATA(lt_upd_reported).
-
-      ENDIF.
+    DELETE lt_headers WHERE action <> 'delivery'.
+    IF lt_headers IS INITIAL.
+      RETURN.
     ENDIF.
+
+    READ ENTITIES OF zi_dispatch_sales IN LOCAL MODE
+      ENTITY zi_dispatch_sales BY \_Item
+      ALL FIELDS
+      WITH CORRESPONDING #( lt_headers )
+      RESULT DATA(lt_items).
+
+    DATA(lo_parallel) = NEW cl_abap_parallel( p_percentage = 30 ).
+    DATA lt_parallel TYPE cl_abap_parallel=>t_in_inst_tab.
+    INSERT NEW zcl_delv_parallel1(
+      lt_mat_details  = CORRESPONDING #( lt_headers )
+      lt_mat_details1 = CORRESPONDING #( lt_items )
+    ) INTO TABLE lt_parallel.
+
+    lo_parallel->run_inst(
+      EXPORTING p_in_tab = lt_parallel
+                p_debug  = abap_false
+      IMPORTING p_out_tab = DATA(lt_finished) ).
+
+    DATA lt_results TYPE zcl_delv_parallel1=>it_hdr.
+    LOOP AT lt_finished INTO DATA(ls_finished) WHERE inst IS NOT INITIAL.
+      DATA(lo_worker) = CAST zcl_delv_parallel1( ls_finished-inst ).
+      APPEND LINES OF lo_worker->it_mat_final TO lt_results.
+    ENDLOOP.
+
+    DATA lt_update TYPE TABLE FOR UPDATE zi_dispatch_sales.
+    LOOP AT lt_headers INTO DATA(ls_header).
+      DATA(ls_result) = VALUE zcl_delv_parallel1=>ty_dispatch_sales( lt_results[ id = ls_header-id
+                                             salesorder = ls_header-salesorder
+                                             salesorderitem = ls_header-salesorderitem ]
+                                 OPTIONAL ).
+      INSERT VALUE #(
+        %tky         = ls_header-%tky
+        delivery     = ls_result-delivery
+        deliveryitem = ls_result-deliveryitem
+        msg          = COND #( WHEN ls_result IS INITIAL
+                               THEN 'Delivery result unavailable. Verify the sales order in SAP.'
+                               ELSE ls_result-msg )
+      ) INTO TABLE lt_update.
+    ENDLOOP.
+
+    MODIFY ENTITIES OF zi_dispatch_sales IN LOCAL MODE
+      ENTITY zi_dispatch_sales
+      UPDATE FIELDS ( delivery deliveryitem msg )
+      WITH lt_update.
   ENDMETHOD.
 
 *  METHOD createpgi.
@@ -768,3 +709,4 @@ CLASS lhc_zi_dispatch_sales IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+

@@ -883,7 +883,12 @@ CLASS zcl_delv_parallel DEFINITION
       IMPORTING iv_uom        TYPE string
       RETURNING VALUE(rv_uom) TYPE string.
 ENDCLASS.
-CLASS zcl_delv_parallel IMPLEMENTATION.
+
+
+
+CLASS ZCL_DELV_PARALLEL IMPLEMENTATION.
+
+
   METHOD normalize_input_uom.
     DATA(lv_input) = iv_uom.
     CONDENSE lv_input NO-GAPS.
@@ -900,10 +905,13 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
     TRANSLATE rv_uom TO UPPER CASE.
   ENDMETHOD.
 
+
   METHOD constructor.
     it_mat_final =  lt_mat_details.
     it_mat_final1 = lt_mat_details1.
   ENDMETHOD.
+
+
   METHOD if_abap_parallel~do.
     READ TABLE it_mat_final ASSIGNING FIELD-SYMBOL(<result>) INDEX 1.
     IF sy-subrc <> 0.
@@ -1064,6 +1072,8 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
     <result>-status = 'SUCCESS'.
     <result>-msg = |Created and picking accepted for { lv_saved } batch(es) for delivery { ls_first-delivery } / { ls_first-deliveryitem }.|.
   ENDMETHOD.
+
+
   METHOD update_main_item_sloc_qty.
     DATA: lv_token        TYPE string,
           lv_etag         TYPE string,
@@ -1198,6 +1208,7 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
     ENDTRY.
 
   ENDMETHOD.
+
 
   METHOD call_batch_split_api.
 
@@ -1341,6 +1352,7 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
 
   ENDMETHOD.
 
+
   METHOD call_pick_one_item.
 
     DATA: lv_token        TYPE string,
@@ -1446,6 +1458,4 @@ CLASS zcl_delv_parallel IMPLEMENTATION.
         APPEND wa_log TO et_log.
     ENDTRY.
   ENDMETHOD.
-
 ENDCLASS.
-
